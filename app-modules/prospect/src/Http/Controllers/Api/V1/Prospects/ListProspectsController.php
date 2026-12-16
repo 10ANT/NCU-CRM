@@ -40,6 +40,7 @@ use AdvisingApp\Prospect\Http\Resources\Api\V1\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Sorts\ProspectSourceSort;
 use AdvisingApp\Prospect\Sorts\ProspectStatusSort;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use Dedoc\Scramble\Attributes\Example;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -107,6 +108,10 @@ class ListProspectsController
                 AllowedFilter::partial('preferred'),
                 AllowedFilter::operator('birthdate', FilterOperator::DYNAMIC),
                 AllowedFilter::operator('hsgrad', FilterOperator::DYNAMIC),
+                ...(ProspectAdmissionsClassificationFeature::active() ? [
+                    AllowedFilter::partial('school_college'),
+                    AllowedFilter::partial('grade_form'),
+                ] : []),
                 AllowedFilter::callback('status', function (Builder $query, mixed $value): Builder {
                     return $query->whereHas('status', function (Builder $query) use ($value) {
                         $query->whereRaw('LOWER(name) = ?', [Str::lower($value)]);

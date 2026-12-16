@@ -37,6 +37,7 @@
 namespace AdvisingApp\Prospect\Policies;
 
 use AdvisingApp\Prospect\Models\Prospect;
+use App\Features\ProspectOfficerAssignmentFeature;
 use App\Models\Authenticatable;
 use Illuminate\Auth\Access\Response;
 
@@ -93,6 +94,15 @@ class ProspectPolicy
             abilities: ['prospect.*.update'],
             denyResponse: 'You do not have permission to update this prospect.'
         );
+    }
+
+    public function assignOfficer(Authenticatable $authenticatable, Prospect $prospect): Response
+    {
+        if (! ProspectOfficerAssignmentFeature::active() || (! $authenticatable->isSuperAdmin() && ! $authenticatable->isPartnerAdmin())) {
+            return Response::deny('Only administrators can assign enrolment officers.');
+        }
+
+        return $this->update($authenticatable, $prospect);
     }
 
     public function delete(Authenticatable $authenticatable, Prospect $prospect): Response

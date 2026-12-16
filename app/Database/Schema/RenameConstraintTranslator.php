@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -47,53 +47,6 @@ class RenameConstraintTranslator
     {
         return stripos($query, 'RENAME CONSTRAINT') !== false
             || preg_match('/^\s*ALTER\s+INDEX\s/i', $query) === 1;
-    }
-
-    /**
-     * Translate PostgreSQL's `ALTER INDEX old RENAME TO new`.
-     *
-     * MySQL can rename an index, but only as `ALTER TABLE <table> RENAME INDEX old TO new`, and
-     * PostgreSQL's form does not mention the table because index names are schema-wide there. The
-     * table is therefore resolved from `information_schema`.
-     *
-     * Four of these appear in
-     * `database/migrations/Legacy/2024_11_22_075206_rename_service_request_related_data_to_case.php`.
-     *
-     * @return list<string>
-     */
-    private static function translateIndexRename(Connection $connection, string $query): array
-    {
-        if (preg_match(
-            '/^\s*ALTER\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?(?<from>[a-zA-Z0-9_]+)"?\s+RENAME\s+TO\s+"?(?<to>[a-zA-Z0-9_]+)"?\s*;?\s*$/is',
-            $query,
-            $matches,
-        ) !== 1) {
-            throw new RuntimeException("Could not parse the index rename [{$query}].");
-        }
-
-        $from = $matches['from'];
-        $to = $matches['to'];
-
-        $owner = $connection->selectOne(
-            'select table_name as owning_table from information_schema.statistics '
-            . 'where table_schema = database() and index_name = ? limit 1',
-            [$from],
-        );
-
-        if ($owner === null) {
-            if (stripos($query, 'IF EXISTS') !== false) {
-                return [];
-            }
-
-            throw new RuntimeException(
-                "The MySQL port cannot rename index [{$from}] because no index by that name exists in "
-                . 'this schema. Skipping silently would leave it misnamed for later migrations.'
-            );
-        }
-
-        $table = (string) $owner->owning_table;
-
-        return ["alter table `{$table}` rename index `{$from}` to `{$to}`"];
     }
 
     /**
@@ -159,6 +112,53 @@ class RenameConstraintTranslator
     }
 
     /**
+     * Translate PostgreSQL's `ALTER INDEX old RENAME TO new`.
+     *
+     * MySQL can rename an index, but only as `ALTER TABLE <table> RENAME INDEX old TO new`, and
+     * PostgreSQL's form does not mention the table because index names are schema-wide there. The
+     * table is therefore resolved from `information_schema`.
+     *
+     * Four of these appear in
+     * `database/migrations/Legacy/2024_11_22_075206_rename_service_request_related_data_to_case.php`.
+     *
+     * @return list<string>
+     */
+    private static function translateIndexRename(Connection $connection, string $query): array
+    {
+        if (preg_match(
+            '/^\s*ALTER\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?(?<from>[a-zA-Z0-9_]+)"?\s+RENAME\s+TO\s+"?(?<to>[a-zA-Z0-9_]+)"?\s*;?\s*$/is',
+            $query,
+            $matches,
+        ) !== 1) {
+            throw new RuntimeException("Could not parse the index rename [{$query}].");
+        }
+
+        $from = $matches['from'];
+        $to = $matches['to'];
+
+        $owner = $connection->selectOne(
+            'select table_name as owning_table from information_schema.statistics '
+            . 'where table_schema = database() and index_name = ? limit 1',
+            [$from],
+        );
+
+        if ($owner === null) {
+            if (stripos($query, 'IF EXISTS') !== false) {
+                return [];
+            }
+
+            throw new RuntimeException(
+                "The MySQL port cannot rename index [{$from}] because no index by that name exists in "
+                . 'this schema. Skipping silently would leave it misnamed for later migrations.'
+            );
+        }
+
+        $table = (string) $owner->owning_table;
+
+        return ["alter table `{$table}` rename index `{$from}` to `{$to}`"];
+    }
+
+    /**
      * Drop a foreign key and recreate it under a new name, preserving its definition.
      *
      * @return list<string>
@@ -196,8 +196,8 @@ class RenameConstraintTranslator
 
         // MySQL reports NO ACTION where none was specified; it behaves as RESTRICT. Both are emitted
         // verbatim so the recreated constraint matches whatever the original actually had.
-        $onDelete = ' on delete ' . strtolower((string) $foreignKey->delete_rule);
-        $onUpdate = ' on update ' . strtolower((string) $foreignKey->update_rule);
+        $onDelete = ' on delete ' . mb_strtolower((string) $foreignKey->delete_rule);
+        $onUpdate = ' on update ' . mb_strtolower((string) $foreignKey->update_rule);
 
         return [
             "alter table `{$table}` drop foreign key `{$from}`",

@@ -37,10 +37,34 @@
 use AdvisingApp\StudentDataModel\Filament\Resources\Students\Pages\ViewStudent;
 use AdvisingApp\StudentDataModel\Filament\Resources\Students\RelationManagers\EnrollmentsRelationManager;
 use AdvisingApp\StudentDataModel\Models\Enrollment;
+use AdvisingApp\StudentDataModel\Models\EnrollmentSemester;
 use AdvisingApp\StudentDataModel\Models\Student;
 
 use function Pest\Livewire\livewire;
 use function Tests\asSuperAdmin;
+
+it('shows unmatched semesters first and known semesters in descending order', function (): void {
+    asSuperAdmin();
+
+    $older = EnrollmentSemester::factory()->create(['name' => 'First Term', 'order' => 1]);
+    $newer = EnrollmentSemester::factory()->create(['name' => 'Second Term', 'order' => 2]);
+    $student = Student::factory()
+        ->has(Enrollment::factory()->state(['semester_name' => $older->name]), 'enrollments')
+        ->has(Enrollment::factory()->state(['semester_name' => $newer->name]), 'enrollments')
+        ->has(Enrollment::factory()->state(['semester_name' => 'Unknown Term']), 'enrollments')
+        ->create();
+
+    $enrollments = $student->enrollments()->get()->keyBy('semester_name');
+
+    livewire(EnrollmentsRelationManager::class, [
+        'ownerRecord' => $student,
+        'pageClass' => ViewStudent::class,
+    ])->assertCanSeeTableRecords([
+        $enrollments->get('Unknown Term'),
+        $enrollments->get($newer->name),
+        $enrollments->get($older->name),
+    ], inOrder: true);
+});
 
 it('can filter by name search', function (): void {
     asSuperAdmin();

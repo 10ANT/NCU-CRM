@@ -42,6 +42,7 @@ use AdvisingApp\Prospect\Http\Resources\Api\V1\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Models\ProspectSource;
 use AdvisingApp\Prospect\Models\ProspectStatus;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use App\Http\Controllers\Api\Concerns\CanIncludeRelationships;
 use Dedoc\Scramble\Attributes\Example;
 use Dedoc\Scramble\Attributes\Group;
@@ -79,6 +80,10 @@ class CreateProspectController
             'source' => ['required', 'max:255'],
             'birthdate' => ['sometimes', 'date', 'date_format:Y-m-d'],
             'hsgrad' => ['sometimes', 'numeric'],
+            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                'school_college' => ['sometimes', 'nullable', 'string', 'max:255'],
+                'grade_form' => ['sometimes', 'nullable', 'string', 'max:255'],
+            ] : []),
             'email_addresses' => ['sometimes', 'array'],
             'email_addresses.*' => ['array'],
             'email_addresses.*.address' => ['required', 'email', 'unique:prospect_email_addresses,address'],

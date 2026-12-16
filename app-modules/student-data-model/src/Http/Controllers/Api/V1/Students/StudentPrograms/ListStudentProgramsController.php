@@ -43,6 +43,7 @@ use Dedoc\Scramble\Attributes\Example;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Grammars\MySqlGrammar;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -93,8 +94,12 @@ class ListStudentProgramsController
                 AllowedFilter::partial('sisid'),
                 AllowedFilter::partial('acad_career'),
                 AllowedFilter::partial('division'),
-                AllowedFilter::callback('acad_plan', function (Builder $query, string $value) {
-                    $query->whereRaw('acad_plan::text ILIKE ?', ["%{$value}%"]);
+                AllowedFilter::callback('acad_plan', function (Builder $query, string $value): Builder {
+                    $condition = $query->getQuery()->getGrammar() instanceof MySqlGrammar
+                        ? 'LOWER(CAST(acad_plan AS CHAR)) LIKE LOWER(?)'
+                        : 'acad_plan::text ILIKE ?';
+
+                    return $query->whereRaw($condition, ["%{$value}%"]);
                 }),
                 AllowedFilter::partial('prog_status'),
                 AllowedFilter::operator('cum_gpa', FilterOperator::DYNAMIC),

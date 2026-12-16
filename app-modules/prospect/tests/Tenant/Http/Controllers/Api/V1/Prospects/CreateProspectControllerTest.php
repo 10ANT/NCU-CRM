@@ -37,6 +37,7 @@
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Tests\Tenant\Http\Controllers\Api\V1\Prospects\ProspectEmailAddresses\RequestFactories\CreateProspectEmailAddressRequestFactory;
 use AdvisingApp\Prospect\Tests\Tenant\Http\Controllers\Api\V1\Prospects\RequestFactories\CreateProspectRequestFactory;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use App\Models\SystemUser;
 use Laravel\Sanctum\Sanctum;
 
@@ -80,10 +81,15 @@ it('creates a prospect', function () {
     $user->givePermissionTo(['prospect.view-any', 'prospect.create']);
     Sanctum::actingAs($user, ['api']);
 
-    $createProspectRequestData = collect(CreateProspectRequestFactory::new()->create());
+    $createProspectRequestData = collect(CreateProspectRequestFactory::new()->create([
+        'school_college' => 'School of Business',
+        'grade_form' => 'Lower Six',
+    ]));
 
     $response = postJson(route('api.v1.prospects.create', [], false), $createProspectRequestData->toArray());
-    $response->assertCreated();
+    $response->assertCreated()
+        ->assertJsonPath('data.school_college', 'School of Business')
+        ->assertJsonPath('data.grade_form', 'Lower Six');
     $response->assertJsonStructure([
         'data',
     ]);
@@ -255,3 +261,18 @@ it('can include related prospect relationships', function (string $relationship,
     '`emailAddresses`' => ['email_addresses', 'email_addresses'],
     '`primaryEmailAddress`' => ['primary_email_address', 'primary_email_address'],
 ]);
+
+it('keeps the original prospect payload available before the classification rollout', function () {
+    ProspectAdmissionsClassificationFeature::deactivate();
+
+    $user = SystemUser::factory()->create();
+    $user->givePermissionTo(['prospect.view-any', 'prospect.create']);
+    Sanctum::actingAs($user, ['api']);
+
+    $request = CreateProspectRequestFactory::new()->create(['grade_form' => 'Grade 13']);
+
+    postJson(route('api.v1.prospects.create', [], false), $request)
+        ->assertCreated()
+        ->assertJsonMissingPath('data.grade_form')
+        ->assertJsonMissingPath('data.school_college');
+});

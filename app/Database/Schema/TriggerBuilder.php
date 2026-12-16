@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -76,7 +76,7 @@ class TriggerBuilder
 
     public static function nameFor(string $trigger, string $event): string
     {
-        return $trigger . '_' . strtolower(str_replace(' ', '_', $event));
+        return $trigger . '_' . mb_strtolower(str_replace(' ', '_', $event));
     }
 
     private static function wrap(string $identifier): string

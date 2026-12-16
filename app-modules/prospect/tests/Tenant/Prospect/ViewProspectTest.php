@@ -88,6 +88,59 @@ test('ViewProspect is gated with proper access control', function () {
         )->assertSuccessful();
 });
 
+it('shows the previous and new status after a prospect changes stage', function () {
+    asSuperAdmin();
+
+    $previous = ProspectStatus::factory()->create(['name' => 'Awaiting application']);
+    $new = ProspectStatus::factory()->create(['name' => 'Application received']);
+    $prospect = Prospect::factory()->for($previous, 'status')->create();
+
+    livewire(ViewProspect::class, ['record' => $prospect->getRouteKey()])
+        ->assertDontSee($new->name);
+
+    $prospect->status()->associate($new);
+    $prospect->save();
+
+    livewire(ViewProspect::class, ['record' => $prospect->getRouteKey()])
+        ->assertSee('Recent status changes')
+        ->assertSee($previous->name)
+        ->assertSee($new->name);
+});
+
+it('allows an administrator to assign and reassign an enrolment officer', function () {
+    asSuperAdmin();
+
+    $prospect = Prospect::factory()->create();
+    $firstOfficer = User::factory()->create();
+    $secondOfficer = User::factory()->create();
+    $firstOfficer->givePermissionTo('prospect.view-any');
+    $secondOfficer->givePermissionTo('prospect.view-any');
+
+    expect($prospect->assigned_officer_id)->toBeNull();
+
+    livewire(ViewProspect::class, ['record' => $prospect->getRouteKey()])
+        ->callAction('assignOfficer', ['officer_id' => $firstOfficer->id])
+        ->assertHasNoActionErrors();
+
+    expect($prospect->refresh()->assigned_officer_id)->toBe($firstOfficer->id);
+
+    livewire(ViewProspect::class, ['record' => $prospect->getRouteKey()])
+        ->callAction('assignOfficer', ['officer_id' => $secondOfficer->id])
+        ->assertHasNoActionErrors();
+
+    expect($prospect->refresh()->assigned_officer_id)->toBe($secondOfficer->id);
+});
+
+it('does not offer reassignment to a staff member who can edit a prospect', function () {
+    $officer = User::factory()->licensed(Prospect::getLicenseType())->create();
+    $officer->givePermissionTo('prospect.view-any', 'prospect.*.view', 'prospect.*.update');
+    actingAs($officer);
+    $prospect = Prospect::factory()->for($officer, 'assignedOfficer')->create();
+
+    livewire(ViewProspect::class, ['record' => $prospect->getRouteKey()])
+        ->assertActionHidden('assignOfficer');
+});
+
 test('convert action visible when prospect is not converted to student', function () {
     $user = User::factory()->licensed(Prospect::getLicenseType())->create();
 

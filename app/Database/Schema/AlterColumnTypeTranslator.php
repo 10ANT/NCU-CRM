@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -75,7 +75,7 @@ class AlterColumnTypeTranslator
 
         $table = $matches['table'];
         $column = $matches['column'];
-        $requested = strtolower(trim($matches['type']));
+        $requested = mb_strtolower(trim($matches['type']));
 
         // PostgreSQL's citext is a case-insensitive text type. Its MySQL counterpart is the collation,
         // which is already utf8mb4_0900_ai_ci server-wide for this installation, so the column is
@@ -164,7 +164,7 @@ class AlterColumnTypeTranslator
     {
         // Parameterised types such as varchar(255) and numeric(8,2) carry their own length through.
         if (preg_match('/^(?<base>[a-z]+)\s*\(\s*(?<args>[\d\s,]+)\)$/i', $requested, $parts) === 1) {
-            $base = strtolower($parts['base']);
+            $base = mb_strtolower($parts['base']);
             $args = preg_replace('/\s+/', '', $parts['args']);
 
             $base = match ($base) {

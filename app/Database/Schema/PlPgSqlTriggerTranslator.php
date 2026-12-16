@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -195,7 +195,7 @@ class PlPgSqlTriggerTranslator
             throw new RuntimeException("Cannot enumerate the columns of [{$table}] to build a trigger.");
         }
 
-        return array_values($columns);
+        return $columns;
     }
 
     private static function signal(string $message): string

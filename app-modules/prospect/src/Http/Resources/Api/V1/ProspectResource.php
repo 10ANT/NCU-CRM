@@ -37,6 +37,7 @@
 namespace AdvisingApp\Prospect\Http\Resources\Api\V1;
 
 use AdvisingApp\Prospect\Models\Prospect;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -63,6 +64,10 @@ class ProspectResource extends JsonResource
             'source' => $this->resource->source->name,
             'birthdate' => $this->resource->birthdate ? $this->resource->birthdate->format('Y-m-d') : null,
             'hsgrad' => $this->resource->hsgrad,
+            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                'school_college' => $this->resource->school_college,
+                'grade_form' => $this->resource->grade_form,
+            ] : []),
             'primary_email_id' => $this->resource->primary_email_id,
             'primary_phone_id' => $this->resource->primary_phone_id,
             'primary_address_id' => $this->resource->primary_address_id,

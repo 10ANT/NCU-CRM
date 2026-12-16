@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 /*
  * Tests for the MySQL compatibility port. Not upstream code.
@@ -35,7 +35,7 @@ describe('the front end assets the application cannot work without', function ()
 
         $response->assertSuccessful();
 
-        $contentType = strtolower((string) $response->headers->get('content-type'));
+        $contentType = mb_strtolower((string) $response->headers->get('content-type'));
 
         // toBeTrue carries a message; toContain's second argument is another needle, not a message.
         expect(str_contains($contentType, 'javascript'))->toBeTrue(

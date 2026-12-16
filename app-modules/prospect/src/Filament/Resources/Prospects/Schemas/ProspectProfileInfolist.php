@@ -36,13 +36,18 @@
 
 namespace AdvisingApp\Prospect\Filament\Resources\Prospects\Schemas;
 
+use AdvisingApp\Audit\Models\Audit;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Models\ProspectAddress;
 use AdvisingApp\Prospect\Models\ProspectEmailAddress;
 use AdvisingApp\Prospect\Models\ProspectPhoneNumber;
+use AdvisingApp\Prospect\Models\ProspectStatus;
+use App\Features\ProspectAdmissionsClassificationFeature;
+use App\Features\ProspectOfficerAssignmentFeature;
 use App\Infolists\Components\Subsection;
 use Filament\Actions\Action;
+use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -68,6 +73,13 @@ class ProspectProfileInfolist
                             TextEntry::make('preferred')
                                 ->label('Preferred Name')
                                 ->placeholder('-'),
+                            ...(ProspectOfficerAssignmentFeature::active() ? [
+                                TextEntry::make('assignedOfficer.name')->label('Enrolment officer')->placeholder('Unassigned'),
+                            ] : []),
+                            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                                TextEntry::make('school_college')->label('School/College')->placeholder('-'),
+                                TextEntry::make('grade_form')->label('Grade/Form')->placeholder('-'),
+                            ] : []),
                             TextEntry::make('addresses')
                                 ->label(fn (?array $state): string => Str::plural('Address', count($state ?? [])))
                                 ->state(fn (Prospect $record): array => collect($record->addresses)
@@ -119,6 +131,48 @@ class ProspectProfileInfolist
                             ->url(fn (): string => ProspectResource::getUrl('edit', ['record' => $schema->getRecord()]))
                             ->visible(auth()->user()->can('update', $schema->getRecord())),
                     ]),
+                Section::make('Recent status changes')
+                    ->schema([
+                        RepeatableEntry::make('statusHistory')
+                            ->hiddenLabel()
+                            ->state(fn (Prospect $record): array => self::statusHistory($record))
+                            ->placeholder('No status changes recorded.')
+                            ->schema([
+                                TextEntry::make('previous_status')->label('Previous status'),
+                                TextEntry::make('new_status')->label('New status'),
+                                TextEntry::make('changed_at')->label('Changed at')->dateTime(),
+                            ])
+                            ->columns(3),
+                    ]),
             ]);
+    }
+
+    /**
+     * @return list<array{previous_status: string, new_status: string, changed_at: string|null}>
+     */
+    private static function statusHistory(Prospect $prospect): array
+    {
+        $audits = Audit::query()
+            ->whereMorphedTo('auditable', $prospect)
+            ->where('event', 'updated')
+            ->whereNotNull('old_values->status_id')
+            ->whereNotNull('new_values->status_id')
+            ->latest()
+            ->latest('id')
+            ->limit(50)
+            ->get();
+
+        $statusIds = $audits->flatMap(fn (Audit $audit): array => [
+            $audit->old_values['status_id'],
+            $audit->new_values['status_id'],
+        ])->unique();
+
+        $names = ProspectStatus::withTrashed()->whereKey($statusIds->all())->pluck('name', 'id');
+
+        return $audits->map(fn (Audit $audit): array => [
+            'previous_status' => $names->get($audit->old_values['status_id'], 'Unknown status'),
+            'new_status' => $names->get($audit->new_values['status_id'], 'Unknown status'),
+            'changed_at' => $audit->created_at?->toDateTimeString(),
+        ])->values()->all();
     }
 }

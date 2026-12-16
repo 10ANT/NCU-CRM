@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -90,7 +90,7 @@ class PartialIndexCondition
     {
         return preg_replace_callback(
             "/(=|<>|!=)\s*'(true|false)'/i",
-            fn (array $matches): string => $matches[1] . ' ' . (strtolower($matches[2]) === 'true' ? '1' : '0'),
+            fn (array $matches): string => $matches[1] . ' ' . (mb_strtolower($matches[2]) === 'true' ? '1' : '0'),
             $sql,
         ) ?? $sql;
     }

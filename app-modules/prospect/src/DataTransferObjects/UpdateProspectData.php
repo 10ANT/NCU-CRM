@@ -59,5 +59,7 @@ class UpdateProspectData extends Data
         public string | Optional | null $birthdate,
         public int | Optional | null $hsgrad,
         public string | Optional | null $primaryEmailId = null,
+        public string | Optional | null $schoolCollege = new Optional(),
+        public string | Optional | null $gradeForm = new Optional(),
     ) {}
 }

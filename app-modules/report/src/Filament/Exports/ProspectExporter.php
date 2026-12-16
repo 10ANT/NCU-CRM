@@ -37,6 +37,7 @@
 namespace AdvisingApp\Report\Filament\Exports;
 
 use AdvisingApp\Prospect\Models\Prospect;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
@@ -67,6 +68,10 @@ class ProspectExporter extends Exporter
             static::notDefault($type::make('birthdate')),
             static::notDefault($type::make('hsgrad')
                 ->label('High School Grad')),
+            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                static::notDefault($type::make('school_college')->label('School/College')),
+                static::notDefault($type::make('grade_form')->label('Grade/Form')),
+            ] : []),
             $type::make('created_at'),
             static::notDefault($type::make('assigned_to.name')),
             static::notDefault($type::make('created_by.name')),

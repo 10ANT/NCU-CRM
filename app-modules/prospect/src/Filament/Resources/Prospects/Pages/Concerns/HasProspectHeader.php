@@ -45,8 +45,14 @@ use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\StudentDataModel\Filament\Resources\Educatables\Pages\Concerns\HasEducatableHeader;
 use AdvisingApp\StudentDataModel\Settings\StudentInformationSystemSettings;
+use App\Features\ProspectOfficerAssignmentFeature;
+use App\Models\User;
 use App\Settings\DisplaySettings;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 
 trait HasProspectHeader
 {
@@ -98,11 +104,46 @@ trait HasProspectHeader
     protected function getHeaderActions(): array
     {
         return [
+            ...(ProspectOfficerAssignmentFeature::active() ? [$this->assignOfficerAction()] : []),
             ProspectTagsAction::make()->visible(fn (): bool => auth()->user()?->can('prospect.*.update')),
             ConvertToStudent::make()->visible(fn (Prospect $record) => ! $record->student()->exists()),
             DisassociateStudent::make()->visible(fn (Prospect $record) => $record->student()->exists()),
             SubscribeHeaderAction::make()
                 ->view('student-data-model::filament.resources.educatables.subscribe-header-action', ['record' => $this->getRecord()]),
         ];
+    }
+
+    protected function assignOfficerAction(): Action
+    {
+        return Action::make('assignOfficer')
+            ->label('Assign enrolment officer')
+            ->icon(Heroicon::UserPlus)
+            ->authorize('assignOfficer')
+            ->fillForm(fn (Prospect $record): array => ['officer_id' => $record->assigned_officer_id])
+            ->schema([
+                Select::make('officer_id')
+                    ->label('Enrolment officer')
+                    ->placeholder('Unassigned')
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => User::query()
+                        ->permission('prospect.view-any')
+                        ->whereLike('name', "%{$search}%")
+                        ->orderBy('name')
+                        ->limit(50)
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->getOptionLabelUsing(fn (string $value): ?string => User::query()->whereKey($value)->value('name')),
+            ])
+            ->action(function (array $data, Prospect $record): void {
+                Gate::authorize('assignOfficer', $record);
+
+                $officer = filled($data['officer_id'] ?? null)
+                    ? User::query()->permission('prospect.view-any')->whereKey($data['officer_id'])->firstOrFail()
+                    : null;
+
+                $record->assignedOfficer()->associate($officer);
+                $record->save();
+            })
+            ->successNotificationTitle('Enrolment officer updated');
     }
 }

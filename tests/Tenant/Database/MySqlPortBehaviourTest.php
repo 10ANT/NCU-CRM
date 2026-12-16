@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 /*
  * Tests for the MySQL compatibility port. Not upstream code.
@@ -41,6 +41,9 @@ function portInsertOutcome(string $name, string $interactableType, bool $isDefau
     return $id;
 }
 
+/**
+ * @param  array<string, mixed>  $attributes
+ */
 function portInsertProspectStatus(array $attributes = []): string
 {
     $id = (string) Str::uuid();
@@ -269,7 +272,7 @@ describe('jsonb columns became native json columns', function () {
             ->where('column_name', 'subject')
             ->value('data_type');
 
-        expect(strtolower((string) $type))->toBe('json');
+        expect(mb_strtolower((string) $type))->toBe('json');
     });
 
     it('reports json types with the strings MySQL uses, not the ones PostgreSQL uses', function () {

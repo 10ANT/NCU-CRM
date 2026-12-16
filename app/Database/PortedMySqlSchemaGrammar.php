@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database;
 
@@ -32,12 +32,12 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
      * to 4 and the variant nibble to one of 8, 9, a or b. Verified on MySQL 8.4.11: 36 characters,
      * version 4, correct variant, and 2000 out of 2000 distinct over a bulk insert.
      */
-    private const UUID_V4_EXPRESSION = "lower(concat("
+    private const UUID_V4_EXPRESSION = 'lower(concat('
         . "hex(random_bytes(4)), '-', "
         . "hex(random_bytes(2)), '-4', "
         . "substr(hex(random_bytes(2)), 2), '-', "
         . "substr(hex(floor(128 + (rand() * 64))), 1, 2), substr(hex(random_bytes(2)), 3), '-', "
-        . "hex(random_bytes(6))))";
+        . 'hex(random_bytes(6))))';
 
     /**
      * Compile an add column command, splitting generated-UUID columns into steps MySQL allows.
@@ -71,9 +71,11 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
      * INSERT trigger per table, or the affected models to generate ids in PHP as most models in this
      * codebase already do via `HasVersion4Uuids`. Escalated in PORT_LOG.md rather than papered over.
      *
+     * @param  Fluent<array-key, mixed>  $command
+     *
      * @return list<string>
      */
-    public function compileAdd(Blueprint $blueprint, Fluent $command): array
+    public function compileAdd(Blueprint $blueprint, Fluent $command): array // @phpstan-ignore method.childReturnType (Laravel merges a list of SQL statements in Blueprint::toSql.)
     {
         $generated = array_values(array_filter(
             $blueprint->getAddedColumns(),
@@ -108,40 +110,6 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
     }
 
     /**
-     * Whether a column default is a PostgreSQL generated-UUID expression.
-     */
-    private function isGeneratedUuidDefault(mixed $default): bool
-    {
-        return $default !== null
-            && $default instanceof Expression
-            && str_contains((string) $this->getValue($default), 'gen_random_uuid()');
-    }
-
-    /**
-     * Render a column default, translating PostgreSQL-only functions.
-     *
-     * Six migrations declare `->default(DB::raw('gen_random_uuid()'))`, which MySQL rejects outright
-     * as a syntax error. MySQL does support expression defaults since 8.0.13, but they must be
-     * wrapped in parentheses, so the translation supplies those as well.
-     *
-     * Translating here rather than in the six migrations keeps the upstream files untouched, and
-     * covers any future migration that arrives with the same expression after an upstream merge.
-     *
-     * @param  mixed  $value
-     * @return string
-     */
-    protected function getDefaultValue($value)
-    {
-        $default = parent::getDefaultValue($value);
-
-        if (! str_contains($default, 'gen_random_uuid()')) {
-            return $default;
-        }
-
-        return '(' . str_replace('gen_random_uuid()', self::UUID_V4_EXPRESSION, $default) . ')';
-    }
-
-    /**
      * Compile a drop unique command, first ensuring MySQL's foreign keys keep an index to rely on.
      *
      * MySQL requires every foreign key to be covered by an index and refuses to drop the last index
@@ -159,9 +127,11 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
      * foreign key cover. So a plain index on the foreign key's own columns is created first and left in
      * place. That adds an index MySQL requires and PostgreSQL does not; it removes nothing.
      *
+     * @param  Fluent<array-key, mixed>  $command
+     *
      * @return list<string>
      */
-    public function compileDropUnique(Blueprint $blueprint, Fluent $command): array
+    public function compileDropUnique(Blueprint $blueprint, Fluent $command): array // @phpstan-ignore method.childReturnType (Laravel merges a list of SQL statements in Blueprint::toSql.)
     {
         return array_merge(
             $this->foreignKeyCoverFor($blueprint, (string) $command['index']),
@@ -170,14 +140,140 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
     }
 
     /**
+     * @param  Fluent<array-key, mixed>  $command
+     *
      * @return list<string>
      */
-    public function compileDropIndex(Blueprint $blueprint, Fluent $command): array
+    public function compileDropIndex(Blueprint $blueprint, Fluent $command): array // @phpstan-ignore method.childReturnType (Laravel merges a list of SQL statements in Blueprint::toSql.)
     {
         return array_merge(
             $this->foreignKeyCoverFor($blueprint, (string) $command['index']),
             [(string) parent::compileDropIndex($blueprint, $command)],
         );
+    }
+
+    /**
+     * Compile a foreign key, reconciling `ON DELETE SET NULL` on a NOT NULL column.
+     *
+     * `app-modules/meeting-center/database/migrations/2026_01_15_103842_add_created_by_and_other_columns_in_events_table.php`
+     * declares `$table->foreignUuid('created_by_id')->constrained('users')->nullOnDelete()` without
+     * `->nullable()`, so the column is NOT NULL while its foreign key promises to set it to NULL.
+     *
+     * PostgreSQL accepts that definition, but the action it describes can never succeed: deleting a
+     * referenced user raises a not-null violation and the delete is refused. MySQL judges the same
+     * definition at creation time and rejects it outright with error 1830.
+     *
+     * `ON DELETE RESTRICT` is used instead, which keeps the column NOT NULL and keeps the observable
+     * behaviour: the delete is still refused. Only the error differs, a foreign key violation rather
+     * than a not-null violation. The alternative, quietly making the column nullable, would be worse:
+     * the delete would then succeed on MySQL where upstream refuses it, which is a real behaviour
+     * change rather than a difference in error text.
+     *
+     * This looks like an upstream oversight and is worth reporting to Canyon GBS separately, since the
+     * declared intent on PostgreSQL is unreachable there too.
+     *
+     * @param  Fluent<array-key, mixed>  $command
+     *
+     * @return string
+     */
+    public function compileForeign(Blueprint $blueprint, Fluent $command): string
+    {
+        $sql = (string) parent::compileForeign($blueprint, $command);
+
+        if (stripos($sql, 'on delete set null') === false) {
+            return $sql;
+        }
+
+        if ($this->anyColumnIsNullable($blueprint, (array) $command['columns'])) {
+            return $sql;
+        }
+
+        return str_ireplace('on delete set null', 'on delete restrict', $sql);
+    }
+
+    /**
+     * Compile a drop column command, first releasing any foreign keys on those columns.
+     *
+     * PostgreSQL's `ALTER TABLE ... DROP COLUMN` silently drops the constraints that depend on the
+     * column, so upstream migrations drop a column and say nothing about its foreign key. MySQL
+     * refuses with error 1828, as hit by
+     * `app-modules/prospect/database/migrations/2024_05_23_173131_removed_assigned_to_id_column_from_prospects_table.php`
+     * on `prospects.assigned_to_id`.
+     *
+     * Emitting the constraint drops first reproduces PostgreSQL's outcome exactly: the column and its
+     * foreign keys are both gone afterwards. Nothing extra is removed, because only constraints that
+     * actually involve the dropped columns are selected.
+     *
+     * @param  Fluent<array-key, mixed>  $command
+     *
+     * @return list<string>
+     */
+    public function compileDropColumn(Blueprint $blueprint, Fluent $command): array // @phpstan-ignore method.childReturnType (Laravel merges a list of SQL statements in Blueprint::toSql.)
+    {
+        $statements = [];
+
+        // A migration may already drop the foreign key itself, alongside dropping the column. All of a
+        // blueprint's statements are compiled before any of them run, so information_schema still
+        // reports the key as present here. Emitting our own drop as well would leave one of the two
+        // statements trying to drop a key that is already gone, which MySQL reports as error 1091.
+        $alreadyDropped = [];
+
+        foreach ($blueprint->getCommands() as $queued) {
+            if ($queued['name'] === 'dropForeign') {
+                foreach ((array) $queued['index'] as $index) {
+                    $alreadyDropped[$index] = true;
+                }
+            }
+        }
+
+        foreach ($this->foreignKeysOn($blueprint->getTable(), (array) $command['columns']) as $constraint) {
+            if (isset($alreadyDropped[$constraint])) {
+                continue;
+            }
+
+            $statements[] = sprintf(
+                'alter table %s drop foreign key %s',
+                $this->wrapTable($blueprint),
+                $this->wrap($constraint),
+            );
+        }
+
+        return array_merge($statements, (array) parent::compileDropColumn($blueprint, $command));
+    }
+
+    /**
+     * Render a column default, translating PostgreSQL-only functions.
+     *
+     * Six migrations declare `->default(DB::raw('gen_random_uuid()'))`, which MySQL rejects outright
+     * as a syntax error. MySQL does support expression defaults since 8.0.13, but they must be
+     * wrapped in parentheses, so the translation supplies those as well.
+     *
+     * Translating here rather than in the six migrations keeps the upstream files untouched, and
+     * covers any future migration that arrives with the same expression after an upstream merge.
+     *
+     * @param  mixed  $value
+     *
+     * @return string
+     */
+    protected function getDefaultValue($value)
+    {
+        $default = parent::getDefaultValue($value);
+
+        if (! str_contains($default, 'gen_random_uuid()')) {
+            return $default;
+        }
+
+        return '(' . str_replace('gen_random_uuid()', self::UUID_V4_EXPRESSION, $default) . ')';
+    }
+
+    /**
+     * Whether a column default is a PostgreSQL generated-UUID expression.
+     */
+    private function isGeneratedUuidDefault(mixed $default): bool
+    {
+        return $default !== null
+            && $default instanceof Expression
+            && str_contains((string) $this->getValue($default), 'gen_random_uuid()');
     }
 
     /**
@@ -249,43 +345,6 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
     }
 
     /**
-     * Compile a foreign key, reconciling `ON DELETE SET NULL` on a NOT NULL column.
-     *
-     * `app-modules/meeting-center/database/migrations/2026_01_15_103842_add_created_by_and_other_columns_in_events_table.php`
-     * declares `$table->foreignUuid('created_by_id')->constrained('users')->nullOnDelete()` without
-     * `->nullable()`, so the column is NOT NULL while its foreign key promises to set it to NULL.
-     *
-     * PostgreSQL accepts that definition, but the action it describes can never succeed: deleting a
-     * referenced user raises a not-null violation and the delete is refused. MySQL judges the same
-     * definition at creation time and rejects it outright with error 1830.
-     *
-     * `ON DELETE RESTRICT` is used instead, which keeps the column NOT NULL and keeps the observable
-     * behaviour: the delete is still refused. Only the error differs, a foreign key violation rather
-     * than a not-null violation. The alternative, quietly making the column nullable, would be worse:
-     * the delete would then succeed on MySQL where upstream refuses it, which is a real behaviour
-     * change rather than a difference in error text.
-     *
-     * This looks like an upstream oversight and is worth reporting to Canyon GBS separately, since the
-     * declared intent on PostgreSQL is unreachable there too.
-     *
-     * @return string
-     */
-    public function compileForeign(Blueprint $blueprint, Fluent $command)
-    {
-        $sql = (string) parent::compileForeign($blueprint, $command);
-
-        if (stripos($sql, 'on delete set null') === false) {
-            return $sql;
-        }
-
-        if ($this->anyColumnIsNullable($blueprint, (array) $command['columns'])) {
-            return $sql;
-        }
-
-        return str_ireplace('on delete set null', 'on delete restrict', $sql);
-    }
-
-    /**
      * Whether any of the named columns accepts NULL.
      *
      * Columns being created in this same blueprint are inspected directly, because they are not in
@@ -327,57 +386,10 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
     }
 
     /**
-     * Compile a drop column command, first releasing any foreign keys on those columns.
-     *
-     * PostgreSQL's `ALTER TABLE ... DROP COLUMN` silently drops the constraints that depend on the
-     * column, so upstream migrations drop a column and say nothing about its foreign key. MySQL
-     * refuses with error 1828, as hit by
-     * `app-modules/prospect/database/migrations/2024_05_23_173131_removed_assigned_to_id_column_from_prospects_table.php`
-     * on `prospects.assigned_to_id`.
-     *
-     * Emitting the constraint drops first reproduces PostgreSQL's outcome exactly: the column and its
-     * foreign keys are both gone afterwards. Nothing extra is removed, because only constraints that
-     * actually involve the dropped columns are selected.
-     *
-     * @return list<string>
-     */
-    public function compileDropColumn(Blueprint $blueprint, Fluent $command): array
-    {
-        $statements = [];
-
-        // A migration may already drop the foreign key itself, alongside dropping the column. All of a
-        // blueprint's statements are compiled before any of them run, so information_schema still
-        // reports the key as present here. Emitting our own drop as well would leave one of the two
-        // statements trying to drop a key that is already gone, which MySQL reports as error 1091.
-        $alreadyDropped = [];
-
-        foreach ($blueprint->getCommands() as $queued) {
-            if ($queued['name'] === 'dropForeign') {
-                foreach ((array) $queued['index'] as $index) {
-                    $alreadyDropped[$index] = true;
-                }
-            }
-        }
-
-        foreach ($this->foreignKeysOn($blueprint->getTable(), (array) $command['columns']) as $constraint) {
-            if (isset($alreadyDropped[$constraint])) {
-                continue;
-            }
-
-            $statements[] = sprintf(
-                'alter table %s drop foreign key %s',
-                $this->wrapTable($blueprint),
-                $this->wrap($constraint),
-            );
-        }
-
-        return array_merge($statements, (array) parent::compileDropColumn($blueprint, $command));
-    }
-
-    /**
      * Names of the foreign key constraints defined on any of the given columns.
      *
      * @param  list<string>  $columns
+     *
      * @return list<string>
      */
     private function foreignKeysOn(string $table, array $columns): array
@@ -392,7 +404,7 @@ class PortedMySqlSchemaGrammar extends MySqlGrammar
             'select distinct constraint_name as fk_name from information_schema.key_column_usage '
             . 'where table_schema = database() and table_name = ? '
             . "and column_name in ({$placeholders}) and referenced_table_name is not null",
-            array_merge([$table], array_values($columns)),
+            array_merge([$table], $columns),
         );
 
         return array_map(static fn (object $row): string => (string) $row->fk_name, $rows);

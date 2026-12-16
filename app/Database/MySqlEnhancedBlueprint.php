@@ -1,10 +1,12 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database;
 
+use App\Database\Schema\MySqlEnhancedSchemaMacros;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Fluent;
 use RuntimeException;
 use Tpetry\PostgresqlEnhanced\Schema\Blueprint as PostgresEnhancedBlueprint;
 
@@ -24,13 +26,21 @@ use Tpetry\PostgresqlEnhanced\Schema\Blueprint as PostgresEnhancedBlueprint;
  *
  * The enhanced methods the migrations actually call queue commands named `unique2`, `dropUnique2`,
  * `dropUniqueIfExists`, `dropUnique2IfExists`, `trigger` and `dropTriggerIfExists`. Those are
- * compiled to MySQL by the grammar macros in {@see \App\Database\Schema\MySqlEnhancedSchemaMacros}. Any other enhanced
+ * compiled to MySQL by the grammar macros in {@see MySqlEnhancedSchemaMacros}. Any other enhanced
  * method would stay uncompiled and therefore silently do nothing, which is why
  * {@see self::ensureCommandsAreValid()} is overridden below: an untranslatable schema feature must
  * fail loudly rather than be skipped in silence.
  */
 class MySqlEnhancedBlueprint extends PostgresEnhancedBlueprint
 {
+    /**
+     * PostgreSQL's maximum identifier length, `NAMEDATALEN - 1`.
+     *
+     * MySQL's own limit is 64, one character longer, so truncating to PostgreSQL's 63 satisfies both
+     * and produces the same names upstream produces. See {@see self::createIndexName()}.
+     */
+    private const POSTGRES_IDENTIFIER_LIMIT = 63;
+
     /**
      * Expose the connection the blueprint was built for.
      *
@@ -43,20 +53,12 @@ class MySqlEnhancedBlueprint extends PostgresEnhancedBlueprint
     }
 
     /**
-     * @return array<int, \Illuminate\Support\Fluent<string, mixed>>
+     * @return array<int, Fluent<string, mixed>>
      */
     public function getPortCommands(): array
     {
         return $this->commands;
     }
-
-    /**
-     * PostgreSQL's maximum identifier length, `NAMEDATALEN - 1`.
-     *
-     * MySQL's own limit is 64, one character longer, so truncating to PostgreSQL's 63 satisfies both
-     * and produces the same names upstream produces. See {@see self::createIndexName()}.
-     */
-    private const POSTGRES_IDENTIFIER_LIMIT = 63;
 
     /**
      * Generate an index name the way upstream's PostgreSQL does, including its truncation.
@@ -113,7 +115,7 @@ class MySqlEnhancedBlueprint extends PostgresEnhancedBlueprint
         $uncompilable = [];
 
         foreach ($this->commands as $command) {
-            if ($command->shouldBeSkipped) {
+            if ($command['shouldBeSkipped'] ?? false) {
                 continue;
             }
 

@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Database\Schema;
 
@@ -93,13 +93,13 @@ class PostgresCastTranslator
         $inString = false;
         $length = strlen($sql);
 
-        for ($i = 0; $i < $length; $i++) {
-            $character = $sql[$i];
+        for ($offset = 0; $offset < $length; $offset++) {
+            $character = $sql[$offset];
 
             if ($character === "'") {
                 // '' inside a literal is an escaped quote, not the end of it.
-                if ($inString && $i + 1 < $length && $sql[$i + 1] === "'") {
-                    $i++;
+                if ($inString && $offset + 1 < $length && $sql[$offset + 1] === "'") {
+                    $offset++;
 
                     continue;
                 }
@@ -109,8 +109,8 @@ class PostgresCastTranslator
                 continue;
             }
 
-            if (! $inString && $character === ':' && $i + 1 < $length && $sql[$i + 1] === ':') {
-                return $i;
+            if (! $inString && $character === ':' && $offset + 1 < $length && $sql[$offset + 1] === ':') {
+                return $offset;
             }
         }
 
@@ -124,7 +124,7 @@ class PostgresCastTranslator
 
         [$type, $afterType] = self::readType($sql, $position + 2);
 
-        $mysqlType = self::TYPE_MAP[strtolower($type)] ?? null;
+        $mysqlType = self::TYPE_MAP[mb_strtolower($type)] ?? null;
 
         if ($mysqlType === null) {
             throw new RuntimeException(
@@ -143,23 +143,23 @@ class PostgresCastTranslator
      */
     private static function operandStart(string $sql, int $castPosition): int
     {
-        $i = $castPosition - 1;
+        $offset = $castPosition - 1;
 
-        while ($i >= 0 && ctype_space($sql[$i])) {
-            $i--;
+        while ($offset >= 0 && ctype_space($sql[$offset])) {
+            $offset--;
         }
 
-        if ($i < 0) {
+        if ($offset < 0) {
             throw new RuntimeException('Found a PostgreSQL cast with nothing to cast.');
         }
 
-        if ($sql[$i] === ')') {
+        if ($sql[$offset] === ')') {
             $depth = 0;
 
-            while ($i >= 0) {
-                if ($sql[$i] === ')') {
+            while ($offset >= 0) {
+                if ($sql[$offset] === ')') {
                     $depth++;
-                } elseif ($sql[$i] === '(') {
+                } elseif ($sql[$offset] === '(') {
                     $depth--;
 
                     if ($depth === 0) {
@@ -167,12 +167,12 @@ class PostgresCastTranslator
                     }
                 }
 
-                $i--;
+                $offset--;
             }
 
             // Include a function name immediately preceding the parenthesis, so that
             // `coalesce(a, b)::text` casts the call rather than only its bracketed part.
-            $start = $i;
+            $start = $offset;
 
             while ($start > 0 && (ctype_alnum($sql[$start - 1]) || $sql[$start - 1] === '_' || $sql[$start - 1] === '.')) {
                 $start--;
@@ -181,27 +181,27 @@ class PostgresCastTranslator
             return $start;
         }
 
-        if ($sql[$i] === "'") {
-            $i--;
+        if ($sql[$offset] === "'") {
+            $offset--;
 
-            while ($i >= 0) {
-                if ($sql[$i] === "'") {
-                    if ($i > 0 && $sql[$i - 1] === "'") {
-                        $i -= 2;
+            while ($offset >= 0) {
+                if ($sql[$offset] === "'") {
+                    if ($offset > 0 && $sql[$offset - 1] === "'") {
+                        $offset -= 2;
 
                         continue;
                     }
 
-                    return $i;
+                    return $offset;
                 }
 
-                $i--;
+                $offset--;
             }
 
             throw new RuntimeException('Unterminated string literal before a PostgreSQL cast.');
         }
 
-        $start = $i + 1;
+        $start = $offset + 1;
 
         while ($start > 0) {
             $previous = $sql[$start - 1];
@@ -258,7 +258,7 @@ class PostgresCastTranslator
 
         $second = substr($sql, $wordStart, $lookahead - $wordStart);
 
-        if ($second !== '' && isset(self::TYPE_MAP[strtolower($type . ' ' . $second)])) {
+        if ($second !== '' && isset(self::TYPE_MAP[mb_strtolower($type . ' ' . $second)])) {
             $type .= ' ' . $second;
             $offset = $lookahead;
         }

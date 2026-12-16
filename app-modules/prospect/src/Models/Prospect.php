@@ -131,6 +131,8 @@ class Prospect extends BaseAuthenticatable implements Auditable, Subscribable, E
         'source_id',
         'birthdate',
         'hsgrad',
+        'school_college',
+        'grade_form',
         'created_by_id',
         'primary_email_id',
         'primary_phone_id',
@@ -160,6 +162,14 @@ class Prospect extends BaseAuthenticatable implements Auditable, Subscribable, E
     public function status(): BelongsTo
     {
         return $this->belongsTo(ProspectStatus::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function assignedOfficer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_officer_id');
     }
 
     /**

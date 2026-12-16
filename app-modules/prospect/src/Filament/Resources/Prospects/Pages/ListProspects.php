@@ -47,6 +47,7 @@ use AdvisingApp\Group\Models\Group;
 use AdvisingApp\Interaction\Filament\Actions\BulkCreateInteractionAction;
 use AdvisingApp\Notification\Filament\Actions\SubscribeBulkAction;
 use AdvisingApp\Notification\Filament\Actions\SubscribeTableAction;
+use AdvisingApp\Prospect\Enums\SystemProspectClassification;
 use AdvisingApp\Prospect\Filament\Actions\ProspectTagsBulkAction;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Imports\ProspectImporter;
@@ -55,8 +56,11 @@ use AdvisingApp\Prospect\Models\ProspectSource;
 use AdvisingApp\Prospect\Models\ProspectStatus;
 use App\Enums\CareTeamRoleType;
 use App\Enums\TagType;
+use App\Features\ProspectAdmissionsClassificationFeature;
+use App\Features\ProspectOfficerAssignmentFeature;
 use App\Filament\Tables\Columns\IdColumn;
 use App\Models\Tag;
+use App\Models\User;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -75,6 +79,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group as TableGroup;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -86,6 +91,31 @@ class ListProspects extends ListRecords
 
     public function table(Table $table): Table
     {
+        $assignmentEnabled = ProspectOfficerAssignmentFeature::active();
+        $user = auth()->user();
+
+        if ($assignmentEnabled && $user instanceof User && ($user->isSuperAdmin() || $user->isPartnerAdmin())) {
+            $openByOfficer = Prospect::query()
+                ->whereHas('status', fn (Builder $query): Builder => $query->whereIn('classification', [
+                    SystemProspectClassification::New->value,
+                    SystemProspectClassification::Assigned->value,
+                    SystemProspectClassification::InProgress->value,
+                ]))
+                ->selectRaw('assigned_officer_id, count(*) as open_count')
+                ->groupBy('assigned_officer_id')
+                ->pluck('open_count', 'assigned_officer_id');
+
+            $table->groups([
+                TableGroup::make('assigned_officer_id')
+                    ->label('Enrolment officer')
+                    ->getTitleFromRecordUsing(fn (Prospect $record): string => $record->assignedOfficer->name ?? 'Unassigned')
+                    ->getDescriptionFromRecordUsing(fn (Prospect $record): string => trans_choice(
+                        '{0} No open prospects|{1} 1 open prospect|[2,*] :count open prospects',
+                        (int) $openByOfficer->get($record->assigned_officer_id ?? '', 0),
+                    )),
+            ])->defaultGroup('assigned_officer_id');
+        }
+
         return $table
             ->columns([
                 IdColumn::make(),
@@ -110,6 +140,13 @@ class ListProspects extends ListRecords
                     ->label('Source')
                     ->toggleable()
                     ->sortable(),
+                ...(ProspectAdmissionsClassificationFeature::active() ? [
+                    TextColumn::make('school_college')->label('School/College')->searchable()->sortable()->toggleable(),
+                    TextColumn::make('grade_form')->label('Grade/Form')->searchable()->sortable()->toggleable(),
+                ] : []),
+                ...($assignmentEnabled ? [
+                    TextColumn::make('assignedOfficer.name')->label('Enrolment officer')->placeholder('Unassigned'),
+                ] : []),
                 TextColumn::make('created_at')
                     ->label('Created')
                     ->dateTime()
@@ -117,6 +154,12 @@ class ListProspects extends ListRecords
                     ->sortable(),
             ])
             ->filters([
+                ...($assignmentEnabled ? [
+                    Filter::make('assigned_to_me')
+                        ->label('My assigned prospects')
+                        ->query(fn (Builder $query): Builder => $query->where('assigned_officer_id', auth()->id())),
+                    SelectFilter::make('assigned_officer_id')->relationship('assignedOfficer', 'name')->searchable(),
+                ] : []),
                 SelectFilter::make('my_groups')
                     ->label('My Population Groups')
                     ->options(
@@ -193,6 +236,8 @@ class ListProspects extends ListRecords
                         BulkAction::make('bulk_update')
                             ->label('Update Records')
                             ->icon('heroicon-o-pencil-square')
+                            ->authorize(fn (): bool => auth()->user()->can('prospect.*.update'))
+                            ->authorizeIndividualRecords('update')
                             ->form([
                                 Select::make('field')
                                     ->options([

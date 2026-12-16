@@ -38,9 +38,12 @@ namespace AdvisingApp\Prospect\Filament\Resources\Prospects\Pages;
 
 use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
+use AdvisingApp\Prospect\Models\ProspectEmailAddress;
+use AdvisingApp\Prospect\Models\ProspectPhoneNumber;
 use AdvisingApp\Prospect\Models\ProspectSource;
 use AdvisingApp\Prospect\Models\ProspectStatus;
 use App\DataTransferObjects\AutocompletedAddress;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use App\Filament\Forms\Components\AddressInput;
 use DefStudio\SearchableInput\DTO\SearchResult;
 use Filament\Actions\Action;
@@ -133,6 +136,10 @@ class CreateProspect extends CreateRecord
                             ->closeOnDateSelection()
                             ->format('Y-m-d')
                             ->maxDate(now()),
+                        ...(ProspectAdmissionsClassificationFeature::active() ? [
+                            TextInput::make('school_college')->label('School/College')->maxLength(255),
+                            TextInput::make('grade_form')->label('Grade/Form')->maxLength(255),
+                        ] : []),
                         TextInput::make('hsgrad')
                             ->label('High School Graduation Year')
                             ->nullable()
@@ -152,6 +159,11 @@ class CreateProspect extends CreateRecord
                                     ->required()
                                     ->placeholder('example@gmail.com')
                                     ->maxLength(255)
+                                    ->live(onBlur: true)
+                                    ->helperText(fn (?string $state): ?string => filled($state)
+                                        && ProspectEmailAddress::query()->where('address', trim($state))->exists()
+                                            ? 'This email address is already used by a prospect.'
+                                            : null)
                                     ->columnSpan(['lg' => 2]),
                                 TextInput::make('type')
                                     ->label('Type')
@@ -181,6 +193,11 @@ class CreateProspect extends CreateRecord
                                         PhoneInput::make(name: 'number')
                                             ->label('Number')
                                             ->required()
+                                            ->live(onBlur: true)
+                                            ->helperText(fn (?string $state): ?string => filled($state)
+                                                && ProspectPhoneNumber::query()->where('number', $state)->exists()
+                                                    ? 'This phone number is already used by a prospect.'
+                                                    : null)
                                             ->columnSpan(2),
                                         TextInput::make(name: 'ext')
                                             ->label('Extension')

@@ -40,6 +40,7 @@ use Illuminate\Support\Facades\DB;
 
 /** @phpstan-ignore Common.migrationMissingDownMethod */
 return new class () extends Migration {
+    /** @phpstan-ignore Common.multipleMigrationChangesNotWrappedInTransaction (PostgreSQL runs this SQL batch in its migration transaction.) */
     public function up(): void
     {
         // MySQL port: this migration teaches PostgreSQL to evaluate MAX() over a uuid column, which

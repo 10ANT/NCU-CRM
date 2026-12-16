@@ -1,14 +1,14 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 namespace App\Providers;
 
-use Closure;
 use App\Database\MySqlEnhancedBlueprint;
 use App\Database\PortedMySqlConnection;
 use App\Database\ResilientMySqlConnector;
 use App\Database\Schema\MySqlEnhancedSchemaMacros;
+use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\ServiceProvider;
@@ -49,11 +49,11 @@ class DatabasePortServiceProvider extends ServiceProvider
     /**
      * Whether this installation is configured for MySQL.
      *
-     * Read from the environment rather than from a resolved connection, because this runs during
-     * register() before the database manager exists.
+     * The landlord and tenant share the same configured driver. The configuration is available
+     * during registration, including when it is loaded from cache.
      */
     private function runningOnMySql(): bool
     {
-        return env('DB_DRIVER', 'pgsql') === 'mysql';
+        return config('database.connections.landlord.driver') === 'mysql';
     }
 }

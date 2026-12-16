@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types=1);
+declare(strict_types = 1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Schema;
  * character string rather than a big integer, because every user id in this application is a UUID.
  */
 return new class () extends Migration {
+    /** @phpstan-ignore Common.multipleMigrationChangesNotWrappedInTransaction (MySQL DDL commits implicitly. These table operations can be retried individually.) */
     public function up(): void
     {
         if (! Schema::hasTable('jobs')) {
@@ -68,6 +69,7 @@ return new class () extends Migration {
         }
     }
 
+    /** @phpstan-ignore Common.multipleMigrationChangesNotWrappedInTransaction (MySQL DDL commits implicitly. These table operations can be retried individually.) */
     public function down(): void
     {
         Schema::dropIfExists('cache_locks');

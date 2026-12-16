@@ -34,6 +34,7 @@
 </COPYRIGHT>
 */
 
+use AdvisingApp\Audit\Models\Audit;
 use AdvisingApp\Authorization\Enums\LicenseType;
 use AdvisingApp\Concern\Enums\SystemConcernStatusClassification;
 use AdvisingApp\Concern\Models\Concern;
@@ -42,6 +43,7 @@ use AdvisingApp\Group\Actions\TranslateGroupFilters;
 use AdvisingApp\Group\Enums\GroupModel;
 use AdvisingApp\Group\Models\Group;
 use AdvisingApp\Notification\Models\Subscription;
+use AdvisingApp\Prospect\Enums\SystemProspectClassification;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\Pages\ListProspects;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Models\Prospect;
@@ -54,6 +56,52 @@ use Filament\Actions\DeleteBulkAction;
 use function Pest\Laravel\actingAs;
 use function Pest\Livewire\livewire;
 use function Tests\asSuperAdmin;
+
+it('groups prospects by enrolment officer and counts open prospects', function () {
+    asSuperAdmin();
+
+    $officer = User::factory()->create(['name' => 'Admissions Officer']);
+    $open = ProspectStatus::factory()->create(['classification' => SystemProspectClassification::InProgress]);
+    $closed = ProspectStatus::factory()->create(['classification' => SystemProspectClassification::Converted]);
+
+    Prospect::factory()->for($officer, 'assignedOfficer')->for($open, 'status')->count(2)->create();
+    Prospect::factory()->for($officer, 'assignedOfficer')->for($closed, 'status')->create();
+
+    livewire(ListProspects::class)
+        ->assertSee('Admissions Officer')
+        ->assertSee('2 open prospects')
+        ->assertDontSee('3 open prospects');
+});
+
+it('filters the prospect list by the signed-in officer assignment', function () {
+    $officer = User::factory()->licensed(Prospect::getLicenseType())->create();
+    $officer->givePermissionTo('prospect.view-any');
+    actingAs($officer);
+
+    $assigned = Prospect::factory()->for($officer, 'assignedOfficer')->create();
+    $unassigned = Prospect::factory()->create();
+
+    livewire(ListProspects::class)
+        ->assertCanSeeTableRecords([$assigned, $unassigned])
+        ->filterTable('assigned_to_me')
+        ->assertCanSeeTableRecords([$assigned])
+        ->assertCanNotSeeTableRecords([$unassigned]);
+});
+
+it('finds prospects by their grade and school in the prospect list', function () {
+    asSuperAdmin();
+
+    $upperSix = Prospect::factory()->create(['grade_form' => 'Upper Six', 'school_college' => 'School of Business']);
+    $gradeTen = Prospect::factory()->create(['grade_form' => 'Grade 10', 'school_college' => 'School of Education']);
+
+    livewire(ListProspects::class)
+        ->searchTable('Upper Six')
+        ->assertCanSeeTableRecords([$upperSix])
+        ->assertCanNotSeeTableRecords([$gradeTen])
+        ->searchTable('School of Education')
+        ->assertCanSeeTableRecords([$gradeTen])
+        ->assertCanNotSeeTableRecords([$upperSix]);
+});
 
 // TODO: Write ListProspects page test
 //test('The correct details are displayed on the ListProspects page', function () {});
@@ -84,6 +132,10 @@ test('ListProspects can bulk update characteristics', function () {
     $user->givePermissionTo('prospect.view-any');
 
     actingAs($user);
+
+    livewire(ListProspects::class)->assertTableBulkActionHidden('bulk_update');
+
+    $user->givePermissionTo('prospect.*.update');
 
     $prospects = Prospect::factory()->count(3)->create();
 
@@ -131,6 +183,38 @@ test('ListProspects can bulk update characteristics', function () {
                 ->source_id->toBe($source->id)
                 ->status_id->toBe($status->id)
         );
+});
+
+it('only bulk updates prospects the officer can edit', function () {
+    $user = User::factory()->licensed(Prospect::getLicenseType())->create();
+    $user->givePermissionTo('prospect.view-any', 'prospect.*.update');
+    actingAs($user);
+
+    $prospect = Prospect::factory()->create();
+    $converted = Prospect::factory()->for(Student::factory())->create();
+    $originalStatus = $prospect->status_id;
+    $convertedStatus = $converted->status_id;
+    $newStatus = ProspectStatus::factory()->create();
+
+    livewire(ListProspects::class)
+        ->callTableBulkAction('bulk_update', [$prospect, $converted], [
+            'field' => 'status_id',
+            'status_id' => $newStatus->id,
+        ])
+        ->assertHasNoTableBulkActionErrors();
+
+    expect($prospect->refresh()->status_id)->toBe($newStatus->id)
+        ->and($converted->refresh()->status_id)->toBe($convertedStatus);
+
+    $audit = $prospect->audits()
+        ->where('event', 'updated')
+        ->where('new_values->status_id', $newStatus->id)
+        ->first();
+    assert($audit instanceof Audit);
+
+    expect($audit->old_values['status_id'])->toBe($originalStatus)
+        ->and($audit->new_values['status_id'])->toBe($newStatus->id)
+        ->and($audit->getAttribute('change_agent_id'))->toBe($user->id);
 });
 
 it('can filter prospects by `subscribed` prospects', function () {

@@ -39,6 +39,7 @@ namespace AdvisingApp\Prospect\Imports;
 use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Models\ProspectSource;
 use AdvisingApp\Prospect\Models\ProspectStatus;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use App\Models\User;
 use App\Settings\ImportSettings;
 use Filament\Actions\Imports\ImportColumn;
@@ -296,6 +297,10 @@ class ProspectImporter extends Importer
             ImportColumn::make('birthdate')
                 ->rules(['date'])
                 ->example('1990-01-01'),
+            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                ImportColumn::make('school_college')->label('School/College')->rules(['max:255']),
+                ImportColumn::make('grade_form')->label('Grade/Form')->rules(['max:255']),
+            ] : []),
             ImportColumn::make('hsgrad')
                 ->example('2009'),
         ];

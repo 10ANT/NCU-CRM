@@ -85,7 +85,10 @@ test('EditProspect is gated with proper access control', function () {
         )->assertSuccessful();
 
     // TODO: Finish these tests to ensure changes are allowed
-    $request = collect(EditProspectRequestFactory::new()->create());
+    $request = collect(EditProspectRequestFactory::new()->create([
+        'school_college' => 'School of Education',
+        'grade_form' => 'Grade 13',
+    ]));
 
     livewire(EditProspect::class, [
         'record' => $prospect->getRouteKey(),
@@ -103,6 +106,8 @@ test('EditProspect is gated with proper access control', function () {
         ->and($prospect->fresh()->description)->toEqual($request->get('description'))
         ->and($prospect->fresh()->birthdate->toDateString())->toEqual($request->get('birthdate'))
         ->and($prospect->fresh()->hsgrad)->toEqual($request->get('hsgrad'))
+        ->and($prospect->fresh()->school_college)->toBe('School of Education')
+        ->and($prospect->fresh()->grade_form)->toBe('Grade 13')
         ->and($prospect->fresh()->created_by_id)->toEqual($request->get('created_by_id'));
 });
 

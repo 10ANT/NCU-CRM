@@ -64,5 +64,7 @@ class CreateProspectData extends Data
         public int | Optional | null $hsgrad,
         #[DataCollectionOf(CreateProspectEmailAddressData::class)]
         public array | Optional | null $emailAddresses,
+        public string | Optional | null $schoolCollege = new Optional(),
+        public string | Optional | null $gradeForm = new Optional(),
     ) {}
 }

@@ -118,7 +118,7 @@ class StudentMessagesDetailTable extends BaseWidget
                     })
                     ->sortable(),
                 TextColumn::make('status')
-                    ->state(fn (HolisticEngagement $record) => ! is_null($record->record) ? match ($record->record::class) {
+                    ->state(fn (HolisticEngagement $record) => ! is_null($record->getRelationValue('record')) ? match ($record->record::class) {
                         EngagementResponse::class => $record->record->status,
                         Engagement::class => EngagementDisplayStatus::getStatus($record->record),
                         default => throw new Exception('Invalid record type'),
@@ -189,7 +189,7 @@ class StudentMessagesDetailTable extends BaseWidget
                         default => throw new Exception('Invalid type'),
                     }),
                 TextColumn::make('details')
-                    ->state(fn (HolisticEngagement $record) => ! is_null($record->record) ? match ($record->record::class) {
+                    ->state(fn (HolisticEngagement $record) => ! is_null($record->getRelationValue('record')) ? match ($record->record::class) {
                         Engagement::class => Str::limit(match ($record->record->channel) {
                             NotificationChannel::Email => (string) $record->record->getSubject(),
                             NotificationChannel::Sms => $record->record->getBodyText(),

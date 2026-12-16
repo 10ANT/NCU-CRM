@@ -39,6 +39,7 @@ namespace AdvisingApp\Prospect\Filament\Resources\Prospects\Tables;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\ProspectResource;
 use AdvisingApp\Prospect\Filament\Resources\Prospects\Tables\Operators\IsInApplicationSubmissionStateOperator;
 use AdvisingApp\Prospect\Models\Prospect;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use Filament\Actions\ViewAction;
 use Filament\QueryBuilder\Constraints\Constraint as BaseConstraint;
 use Filament\Tables\Columns\TextColumn;
@@ -156,6 +157,10 @@ class ProspectsTable
                         ->multiple()
                         ->preload(),
                 ),
+            ...(ProspectAdmissionsClassificationFeature::active() ? [
+                TextConstraint::make('school_college')->label('School/College')->icon('heroicon-m-building-library'),
+                TextConstraint::make('grade_form')->label('Grade/Form')->icon('heroicon-m-academic-cap'),
+            ] : []),
             TextConstraint::make('hsgrad')
                 ->label('HS Grad')
                 ->icon('heroicon-m-academic-cap'),

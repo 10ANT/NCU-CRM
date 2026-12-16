@@ -121,13 +121,16 @@ class EnrollmentsRelationManager extends RelationManager
     {
         return $table
             ->modifyQueryUsing(function (Builder $query) {
+                $semesterOrder = $query->getQuery()->getGrammar()->wrap('enrollment_semesters.order');
+
                 $query
                     ->leftJoin('enrollment_semesters', function (JoinClause $join) {
                         $join
                             ->on(DB::raw('LOWER(enrollments.semester_name)'), '=', DB::raw('LOWER(enrollment_semesters.name)'))
                             ->whereNull('enrollment_semesters.deleted_at');
                     })
-                    ->orderByRaw('enrollment_semesters."order" DESC NULLS FIRST')
+                    ->orderByRaw("CASE WHEN {$semesterOrder} IS NULL THEN 0 ELSE 1 END")
+                    ->orderByDesc('enrollment_semesters.order')
                     ->select('enrollments.*');
             })
             ->recordTitleAttribute('division')

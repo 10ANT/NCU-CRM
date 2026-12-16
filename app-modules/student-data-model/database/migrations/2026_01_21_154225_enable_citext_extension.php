@@ -39,6 +39,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 return new class () extends Migration {
+    /** @phpstan-ignore Common.multipleMigrationChangesNotWrappedInTransaction (The guard leaves a single PostgreSQL DDL statement.) */
     public function up(): void
     {
         // MySQL port: citext is a PostgreSQL extension providing a case-insensitive text type. MySQL
@@ -55,6 +56,7 @@ return new class () extends Migration {
         DB::statement('CREATE EXTENSION IF NOT EXISTS citext');
     }
 
+    /** @phpstan-ignore Common.multipleMigrationChangesNotWrappedInTransaction (The guard leaves a single PostgreSQL DDL statement.) */
     public function down(): void
     {
         if (! PortedMigration::isPostgres()) {

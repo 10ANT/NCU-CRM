@@ -67,7 +67,7 @@ class StudentMessagesExporter extends Exporter
             ExportColumn::make('status')
                 ->label('Status')
                 ->formatStateUsing(function (HolisticEngagement $record): ?string {
-                    if (is_null($record->record)) {
+                    if (is_null($record->getRelationValue('record'))) {
                         return null;
                     }
 
@@ -112,7 +112,7 @@ class StudentMessagesExporter extends Exporter
             ExportColumn::make('details')
                 ->label('Details')
                 ->formatStateUsing(function (HolisticEngagement $record): ?string {
-                    if (is_null($record->record)) {
+                    if (is_null($record->getRelationValue('record'))) {
                         return null;
                     }
 

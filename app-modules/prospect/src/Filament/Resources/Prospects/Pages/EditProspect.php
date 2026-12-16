@@ -45,6 +45,7 @@ use AdvisingApp\Prospect\Models\Prospect;
 use AdvisingApp\Prospect\Models\ProspectSource;
 use AdvisingApp\Prospect\Models\ProspectStatus;
 use App\DataTransferObjects\AutocompletedAddress;
+use App\Features\ProspectAdmissionsClassificationFeature;
 use App\Filament\Forms\Components\AddressInput;
 use App\Filament\Forms\Components\UserSelect;
 use App\Models\User;
@@ -128,6 +129,10 @@ class EditProspect extends EditRecord
                             ->closeOnDateSelection()
                             ->format('Y-m-d')
                             ->maxDate(now()),
+                        ...(ProspectAdmissionsClassificationFeature::active() ? [
+                            TextInput::make('school_college')->label('School/College')->maxLength(255),
+                            TextInput::make('grade_form')->label('Grade/Form')->maxLength(255),
+                        ] : []),
                         TextInput::make('hsgrad')
                             ->label('High School Graduation Year')
                             ->nullable()

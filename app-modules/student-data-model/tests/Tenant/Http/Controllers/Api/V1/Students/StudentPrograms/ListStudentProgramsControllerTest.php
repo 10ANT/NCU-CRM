@@ -117,7 +117,7 @@ it('can filter student programs by all attributes', function (string $requestKey
     // requestKey, requestValue, includedAttributes, excludedAttributes, responseKey, responseValue
     '`acad_career`' => ['acad_career', 'UG', ['acad_career' => 'UG'], ['acad_career' => 'Deploma'], 'acad_career', 'UG'],
     '`division`' => ['division', 'Science', ['division' => 'Science'], ['division' => 'Computer'], 'division', 'Science'],
-    '`acad_plan`' => ['acad_plan', 'Standard', ['acad_plan' => 'Standard'], ['acad_plan' => 'Platinum'], 'acad_plan', 'Standard'],
+    '`acad_plan`' => ['acad_plan', 'sTaNdArD', ['acad_plan' => 'Standard'], ['acad_plan' => 'Platinum'], 'acad_plan', 'Standard'],
     '`prog_status`' => ['prog_status', 'Active', ['prog_status' => 'Active'], ['prog_status' => 'Closed'], 'prog_status', 'Active'],
     '`cum_gpa`' => ['cum_gpa', 3.5, ['cum_gpa' => 3.5], ['cum_gpa' => 5.5], 'cum_gpa', 3.5],
     '`semester`' => ['semester', 'Fall 2023', ['semester' => 'Fall 2023'], ['semester' => 'Summer 2024'], 'semester', 'Fall 2023'],

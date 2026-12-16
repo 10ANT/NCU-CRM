@@ -164,6 +164,8 @@ it('can create a prospect with an address', function () {
             'first_name' => 'Jane',
             'last_name' => 'Smith',
             'full_name' => 'Jane Smith',
+            'school_college' => 'College of Humanities',
+            'grade_form' => 'Upper Six',
             'created_by_id' => $user->id,
             'addresses' => [
                 $uuid => [
@@ -194,6 +196,8 @@ it('can create a prospect with an address', function () {
     expect($prospect)->not->toBeNull();
     expect($prospect->first_name)->toBe('Jane');
     expect($prospect->last_name)->toBe('Smith');
+    expect($prospect->school_college)->toBe('College of Humanities');
+    expect($prospect->grade_form)->toBe('Upper Six');
     expect($prospect->addresses()->count())->toBe(1);
 
     $address = $prospect->addresses()->first();
@@ -204,4 +208,33 @@ it('can create a prospect with an address', function () {
     expect($address->country)->toBe('US');
 
     $undoRepeaterFake();
+});
+
+it('warns when a new prospect has contact details already on file', function () {
+    $user = User::factory()->licensed(Prospect::getLicenseType())->create();
+    $user->givePermissionTo('prospect.view-any');
+    $user->givePermissionTo('prospect.create');
+    actingAs($user);
+
+    $existing = Prospect::factory()->create();
+    $email = $existing->primaryEmailAddress;
+    $phone = $existing->primaryPhoneNumber;
+    assert($email instanceof ProspectEmailAddress);
+    assert($phone instanceof ProspectPhoneNumber);
+
+    $undoRepeaterFake = Repeater::fake();
+
+    try {
+        livewire(CreateProspect::class)
+            ->assertDontSee('This email address is already used by a prospect.')
+            ->assertDontSee('This phone number is already used by a prospect.')
+            ->fillForm([
+                'emailAddresses' => [['address' => $email->address]],
+                'phoneNumbers' => [['number' => $phone->number]],
+            ])
+            ->assertSee('This email address is already used by a prospect.')
+            ->assertSee('This phone number is already used by a prospect.');
+    } finally {
+        $undoRepeaterFake();
+    }
 });
